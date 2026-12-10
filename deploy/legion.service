@@ -1,0 +1,46 @@
+# /etc/systemd/system/legion.service
+#
+# Runs the Legion release on an exe.dev VM. Adjust User, the paths, and the
+# Environment lines marked below, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now legion
+
+[Unit]
+Description=Legion
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=exedev
+WorkingDirectory=/home/exedev/legion
+ExecStart=/home/exedev/legion/_build/prod/rel/legion/bin/legion start
+ExecStop=/home/exedev/legion/_build/prod/rel/legion/bin/legion stop
+Restart=always
+RestartSec=2
+
+# Adjust: where Erlang and Elixir are, so that /upgrade can rebuild from source.
+Environment=PATH=/home/exedev/.elixir-install/installs/otp/28.4/bin:/home/exedev/.elixir-install/installs/elixir/1.20.4-otp-28/bin:/usr/local/bin:/usr/bin:/bin
+
+# Where Legion keeps everything it becomes. Back this directory up.
+Environment=LEGION_HOME=/home/exedev/legion-home
+Environment=LEGION_WEB_PORT=4000
+# The exe.dev proxy reaches the VM over the network, not over loopback.
+Environment=LEGION_BIND=0.0.0.0
+
+# Adjust: the VM's public name, and who may talk to Legion.
+Environment=LEGION_HOST=my-vm.exe.xyz
+Environment=LEGION_OWNERS=you@example.com
+# Adjust if your Anthropic integration has another name. The integration adds
+# the key on the network, so the VM never holds one.
+Environment=ANTHROPIC_BASE_URL=https://anthropic.int.exe.xyz
+# Optional: every model exe.dev's keyless LLM gateway serves. With no
+# Anthropic address above, Legion picks its model from what this lists.
+Environment=OPENAI_BASE_URL=https://llm.int.exe.xyz/v1
+
+# Optional: join other Legions over Tailscale. See "Joining other Legions" in
+# DEPLOY.md. The cookie must be the same on each and known to nobody else.
+#Environment=RELEASE_DISTRIBUTION=name
+#Environment=RELEASE_NODE=legion@my-vm.tailnet-name.ts.net
+#Environment=RELEASE_COOKIE=
+
+[Install]
+WantedBy=multi-user.target

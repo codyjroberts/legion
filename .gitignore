@@ -1,0 +1,15 @@
+# Build output and dependencies
+/_build/
+/deps/
+
+# Legion's state
+/.legion/
+
+# Local environment and editor state
+/.devenv/
+/.devenv.flake.nix
+/.direnv/
+/.envrc.local
+/.expert/
+/.claude/settings.local.json
+.claude/

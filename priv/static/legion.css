@@ -1,0 +1,891 @@
+/* Legion — one input in the dark, and whatever grows around it.
+
+   Shell states (classes on main.shell, may coexist):
+     .is-blank    nothing yet: the composer alone, centred
+     .is-busy     Legion is working: light circles the composer
+     .has-views   Legion has built interfaces: they take the stage and the
+                  conversation moves to a column at the side
+     .is-visitor  the viewer may not talk to Legion: no conversation, no
+                  composer, only what Legion built
+
+   Views that Legion writes are plain semantic HTML. Everything under
+   .view-body is styled here, so generated markup needs no classes. */
+
+@property --spin {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+:root {
+  color-scheme: dark;
+
+  --bg: #06070b;
+  --panel: rgba(255, 255, 255, 0.035);
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.18);
+
+  --text: #e9ebf3;
+  --muted: #8e93a8;
+  --faint: #565b70;
+
+  --accent: #7de8ff;
+  --accent-2: #a58bff;
+  --ok: #7dffb8;
+  --danger: #ff7d95;
+
+  --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 0.9375rem/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgba(125, 232, 255, 0.28);
+}
+
+/* ------------------------------------------------------------------ shell */
+
+.shell {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100dvh;
+  isolation: isolate;
+}
+
+.shell.has-views {
+  grid-template-columns: minmax(0, 1fr) clamp(20rem, 28vw, 26rem);
+}
+
+/* A slow field of light behind everything. It is brightest on the blank
+   canvas, recedes once there is something to read, and quickens while
+   Legion works. */
+.aura {
+  position: fixed;
+  inset: -20%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 34% at 50% 52%, rgba(125, 232, 255, 0.16), transparent 70%),
+    radial-gradient(30% 30% at 38% 44%, rgba(165, 139, 255, 0.18), transparent 70%),
+    radial-gradient(26% 28% at 62% 60%, rgba(125, 255, 184, 0.07), transparent 70%);
+  filter: blur(40px);
+  opacity: 0.35;
+  animation: drift 26s ease-in-out infinite alternate;
+  transition: opacity 1.4s var(--ease);
+}
+
+.is-blank .aura {
+  opacity: 1;
+}
+
+.is-busy .aura {
+  opacity: 0.75;
+  animation-duration: 9s;
+}
+
+@keyframes drift {
+  from {
+    transform: translate3d(-3%, -2%, 0) rotate(0deg) scale(1);
+  }
+  to {
+    transform: translate3d(3%, 2%, 0) rotate(8deg) scale(1.12);
+  }
+}
+
+/* A visitor sees what Legion built and nothing of the conversation. */
+.shell.is-visitor {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.door {
+  position: fixed;
+  right: 1rem;
+  bottom: 0.75rem;
+  color: var(--faint);
+  font: 400 0.6875rem/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  transition: color 0.2s;
+}
+
+.door:hover,
+.door:focus-visible {
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------------- talk */
+
+.talk {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 44rem;
+  height: 100dvh;
+  min-height: 0;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+
+.has-views .talk {
+  max-width: none;
+  border-left: 1px solid var(--line);
+  background: rgba(6, 7, 11, 0.55);
+  backdrop-filter: blur(24px);
+}
+
+.log {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-height: 0;
+  margin: 0;
+  padding: 3rem 0 1.5rem;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, transparent, #000 3.5rem);
+}
+
+.log::-webkit-scrollbar {
+  display: none;
+}
+
+/* Keeps the composer centred on the blank canvas, then lets it settle to the
+   bottom of the page the moment a conversation begins. */
+.rest {
+  flex: 0 0 0;
+  transition: flex-grow 1s var(--ease);
+}
+
+.is-blank .rest {
+  flex-grow: 1;
+}
+
+.entry {
+  flex: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  animation: arrive 0.6s var(--ease) both;
+}
+
+.entry.is-user {
+  padding-left: 1.1rem;
+  color: var(--muted);
+  text-indent: -1.1rem;
+}
+
+.entry.is-user::before {
+  content: "›";
+  display: inline-block;
+  width: 1.1rem;
+  color: var(--accent);
+  text-indent: 0;
+}
+
+.entry.is-legion {
+  color: var(--text);
+}
+
+.entry.is-error {
+  color: var(--danger);
+}
+
+/* A turn Legion started by itself, set apart from what the person said. */
+.entry.is-event {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.entry.is-step {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-block: -0.4rem;
+  color: var(--faint);
+  font: 400 0.75rem/1.5 var(--mono);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.entry.is-step::before {
+  content: "";
+  flex: none;
+  width: 0.3125rem;
+  height: 0.3125rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.entry.is-step.is-running {
+  color: var(--accent);
+}
+
+.entry.is-step.is-running::before {
+  box-shadow: 0 0 0 0 rgba(125, 232, 255, 0.6);
+  animation: pulse 1.4s ease-out infinite;
+}
+
+.entry.is-step.is-ok::before {
+  background: var(--ok);
+  opacity: 0.7;
+}
+
+.entry.is-step.is-error::before {
+  background: var(--danger);
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(0.4rem);
+    filter: blur(4px);
+  }
+}
+
+@keyframes pulse {
+  to {
+    box-shadow: 0 0 0 0.5rem rgba(125, 232, 255, 0);
+  }
+}
+
+/* What was said while Legion worked, waiting above the composer. */
+.queued {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 7rem;
+  margin: 0 0 0.9rem;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.queued li {
+  padding-left: 1.1rem;
+  color: var(--faint);
+  text-indent: -1.1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.queued li::before {
+  content: "›";
+  display: inline-block;
+  width: 1.1rem;
+  text-indent: 0;
+}
+
+/* Images that will go with the next message. */
+.attached {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0 0 0.9rem;
+  padding: 0;
+  list-style: none;
+}
+
+.attached li {
+  position: relative;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--danger);
+  font-size: 0.75rem;
+  animation: arrive 0.3s var(--ease) both;
+}
+
+.attached img {
+  display: block;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.65rem;
+  object-fit: cover;
+}
+
+.attached .is-refused img {
+  border-color: var(--danger);
+  opacity: 0.5;
+}
+
+.attached button {
+  position: absolute;
+  top: -0.4rem;
+  left: 2.6rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--muted);
+  font: 400 0.8125rem/1 var(--sans);
+  cursor: pointer;
+}
+
+.attached button:hover,
+.attached button:focus-visible {
+  color: var(--text);
+}
+
+/* --------------------------------------------------------------- composer */
+
+/* The 1px padding is the border: its background shows around the input, so
+   it can be a hairline, a gradient on focus, or moving light while busy. */
+.composer {
+  position: relative;
+  flex: none;
+  padding: 1px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  box-shadow: 0 0 0 0 rgba(125, 232, 255, 0);
+  transition: box-shadow 0.6s var(--ease);
+}
+
+.composer.phx-drop-target-active,
+.composer:focus-within {
+  background: linear-gradient(110deg, rgba(125, 232, 255, 0.85), rgba(165, 139, 255, 0.85));
+  box-shadow:
+    0 0 0 0.375rem rgba(125, 232, 255, 0.05),
+    0 1.5rem 4rem -1.5rem rgba(125, 232, 255, 0.45);
+}
+
+.is-busy .composer {
+  background:
+    conic-gradient(from var(--spin), transparent 0 50%, var(--accent) 72%, var(--accent-2) 88%, transparent),
+    var(--line);
+  animation: spin 2.2s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    --spin: 360deg;
+  }
+}
+
+.composer input {
+  display: block;
+  width: 100%;
+  padding: 0.95rem 1.5rem;
+  border: 0;
+  border-radius: 999px;
+  outline: 0;
+  background: #0a0c13;
+  color: var(--text);
+  caret-color: var(--accent);
+  font: 400 1rem/1.5 var(--sans);
+  letter-spacing: 0.005em;
+  transition:
+    padding 1s var(--ease),
+    font-size 1s var(--ease);
+}
+
+/* Images arrive by paste or drop, so the file input is never shown. */
+.composer input[type="file"] {
+  display: none;
+}
+
+.is-blank .composer input {
+  padding: 1.3rem 1.9rem;
+  font-size: 1.1875rem;
+}
+
+.composer input::placeholder {
+  color: var(--faint);
+}
+
+/* The commands, offered above the composer while one is being typed. */
+.commands {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.6rem);
+  left: 0;
+  z-index: 1;
+  max-height: min(18rem, 50dvh);
+  margin: 0;
+  padding: 0.4rem;
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 1rem;
+  background: #0a0c13;
+  box-shadow: 0 1.5rem 4rem -1.5rem rgba(0, 0, 0, 0.9);
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  animation: arrive 0.3s var(--ease) both;
+}
+
+.commands li {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.45rem 0.8rem;
+  border-radius: 0.65rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.commands li[hidden] {
+  display: none;
+}
+
+.commands li[aria-selected="true"],
+.commands li:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.commands code,
+.commands var {
+  flex: none;
+  font: 400 0.8125rem/1.5 var(--mono);
+}
+
+.commands code {
+  color: var(--accent);
+}
+
+.commands var {
+  margin-left: -0.2rem;
+  color: var(--faint);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+}
+
+.hint {
+  flex: none;
+  height: 1.25rem;
+  margin: 0.6rem 0 0.9rem;
+  overflow: hidden;
+  color: var(--faint);
+  font: 400 0.6875rem/1.25rem var(--mono);
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ stage */
+
+.stage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 2.5rem;
+  align-content: start;
+  min-height: 0;
+  padding: 1.75rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+/* A view has no frame and no chrome: the stage holds only what Legion built,
+   so that it can become a game or a document as readily as a panel. What is
+   on the page is named, and closed, from the conversation column. */
+.view {
+  position: relative;
+  min-width: 0;
+  animation: materialise 0.9s var(--ease) both;
+}
+
+@keyframes materialise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem) scale(0.985);
+    filter: blur(10px);
+  }
+}
+
+/* A view whose root element has class="immersive" is given the whole stage,
+   edge to edge and full height: a scene, a game, a map, a canvas. */
+.stage:has(.immersive) {
+  gap: 0;
+  grid-auto-rows: 100%;
+  padding: 0;
+}
+
+.view:has(.immersive),
+.view:has(.immersive) > .view-body,
+.view:has(.immersive) > .view-body > div {
+  height: 100%;
+}
+
+.view:has(.immersive) > .view-body {
+  overflow: hidden;
+}
+
+.immersive {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+
+
+.shown li > span:first-child {
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font: 500 0.6875rem/1.5 var(--mono);
+  letter-spacing: 0.16em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* The views on the page, listed above the conversation. */
+.shown {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 1rem 0 0;
+  list-style: none;
+}
+
+.shown li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.15rem 0.2rem 0.15rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.shown button {
+  display: grid;
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--faint);
+  font: 300 1.05rem/1 var(--sans);
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    background 0.2s;
+}
+
+.shown button:hover,
+.shown button:focus-visible {
+  outline: 0;
+  background: var(--panel);
+  color: var(--text);
+}
+
+/* A view Legion is still working on: a line of light moves along its top,
+   and its name in the conversation column says so, until the turn ends. */
+.view.is-building::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), var(--accent-2), transparent) 0 0 / 50% 100% no-repeat;
+  animation: sweep 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes sweep {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+.building {
+  color: var(--accent);
+  font: 400 0.625rem/1.5 var(--mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  animation: breathe 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.35;
+  }
+}
+
+/* ------------------------------------------------- generated view content */
+
+.view-body {
+  overflow-x: auto;
+}
+
+.view-body :where(h1, h2, h3, h4) {
+  margin: 0 0 0.6rem;
+  color: var(--text);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.view-body :where(h1) {
+  font-size: 1.5rem;
+}
+
+.view-body :where(h2) {
+  font-size: 1.1875rem;
+}
+
+.view-body :where(h3, h4) {
+  font-size: 1rem;
+}
+
+.view-body :where(p, ul, ol, table, pre, form) {
+  margin: 0 0 1rem;
+}
+
+.view-body :where(:last-child) {
+  margin-bottom: 0;
+}
+
+.view-body :where(small) {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.view-body :where(a) {
+  color: var(--accent);
+  text-decoration-color: rgba(125, 232, 255, 0.35);
+  text-underline-offset: 0.2em;
+}
+
+.view-body :where(ul, ol) {
+  padding-left: 1.25rem;
+}
+
+.view-body :where(li) {
+  margin-block: 0.25rem;
+}
+
+.view-body :where(hr) {
+  height: 1px;
+  margin: 1.25rem 0;
+  border: 0;
+  background: var(--line);
+}
+
+.view-body :where(code, pre) {
+  font: 400 0.8125rem/1.6 var(--mono);
+}
+
+.view-body :where(code) {
+  padding: 0.1em 0.35em;
+  border-radius: 0.3rem;
+  background: var(--panel);
+}
+
+.view-body :where(pre) {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.view-body :where(pre code) {
+  padding: 0;
+  background: none;
+}
+
+.view-body :where(form) {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.view-body :where(label) {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.view-body :where(input, select, textarea, button) {
+  font: inherit;
+  color: var(--text);
+}
+
+.view-body :where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  outline: 0;
+  background: rgba(0, 0, 0, 0.3);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.view-body :where(input, select, textarea):focus-visible {
+  border-color: rgba(125, 232, 255, 0.6);
+  box-shadow: 0 0 0 0.2rem rgba(125, 232, 255, 0.1);
+}
+
+.view-body :where(input, textarea)::placeholder {
+  color: var(--faint);
+}
+
+.view-body :where(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+  accent-color: var(--accent);
+}
+
+.view-body :where(button) {
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.6rem;
+  background: var(--panel);
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    background 0.2s,
+    transform 0.1s;
+}
+
+.view-body :where(button):hover {
+  border-color: rgba(125, 232, 255, 0.5);
+  background: rgba(125, 232, 255, 0.07);
+}
+
+.view-body :where(button):active {
+  transform: translateY(1px);
+}
+
+.view-body :where(button):focus-visible {
+  outline: 2px solid rgba(125, 232, 255, 0.6);
+  outline-offset: 2px;
+}
+
+.view-body :where(button.primary, button[type="submit"]) {
+  border-color: transparent;
+  background: linear-gradient(110deg, var(--accent), var(--accent-2));
+  color: #06070b;
+  font-weight: 500;
+}
+
+.view-body :where(button.primary, button[type="submit"]):hover {
+  border-color: transparent;
+  background: linear-gradient(110deg, var(--accent), var(--accent-2));
+  filter: brightness(1.1);
+}
+
+.view-body :where(button:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.view-body :where(table) {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.view-body :where(th, td) {
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.view-body :where(th) {
+  color: var(--muted);
+  font: 500 0.6875rem/1.5 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.view-body :where(tr:last-child td) {
+  border-bottom: 0;
+}
+
+.view-body :where(progress) {
+  width: 100%;
+  height: 0.375rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--line);
+  appearance: none;
+}
+
+.view-body :where(progress)::-webkit-progress-bar {
+  background: var(--line);
+}
+
+.view-body :where(progress)::-webkit-progress-value {
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+}
+
+.view-body :where(progress)::-moz-progress-bar {
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+}
+
+/* ------------------------------------------------------------- responsive */
+
+@media (max-width: 56rem) {
+  .shell.has-views {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(13rem, 40dvh);
+  }
+
+  .has-views .talk {
+    height: auto;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .has-views .log {
+    padding-top: 1.5rem;
+  }
+
+  .stage {
+    padding: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .is-busy .composer {
+    background: linear-gradient(110deg, var(--accent), var(--accent-2));
+  }
+}

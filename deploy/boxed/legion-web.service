@@ -1,0 +1,28 @@
+# /etc/systemd/system/legion-web.service
+#
+# Outside the box: carries the exe.dev proxy's requests to the Unix socket
+# Legion serves its page on. Change the port marked below.
+
+[Unit]
+Description=Legion web door (outside the box)
+After=legion.service
+PartOf=legion.service
+
+[Service]
+User=legion-relay
+Group=legion
+# Change 8000 to the VM's default_port.
+ExecStart=/usr/bin/socat TCP4-LISTEN:8000,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/run/legion/web.sock
+Restart=always
+RestartSec=2
+
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_UNIX AF_INET
+
+[Install]
+WantedBy=multi-user.target

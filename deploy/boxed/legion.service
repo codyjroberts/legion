@@ -1,0 +1,51 @@
+# /etc/systemd/system/legion.service
+#
+# Legion, boxed in: its own user, no network, a read-only system. It serves
+# its page on a Unix socket and reaches the model through legion-model. See
+# "A tighter deployment" in DEPLOY.md. Change the two lines marked below.
+
+[Unit]
+Description=Legion (boxed in)
+Requires=legion-relay.service legion-model.service
+After=legion-relay.service legion-model.service
+JoinsNamespaceOf=legion-model.service
+
+[Service]
+User=legion
+Group=legion
+WorkingDirectory=/opt/legion/release
+ExecStartPre=/usr/bin/rm -f /run/legion/web.sock
+ExecStart=/opt/legion/release/bin/legion start
+Restart=always
+RestartSec=2
+RuntimeDirectory=legion
+RuntimeDirectoryMode=0750
+StateDirectory=legion
+StateDirectoryMode=0700
+UMask=0007
+
+Environment=HOME=/var/lib/legion
+Environment=LEGION_HOME=/var/lib/legion
+Environment=LEGION_WEB_SOCKET=/run/legion/web.sock
+Environment=OPENAI_BASE_URL=http://127.0.0.1:18000/v1
+Environment=RELEASE_TMP=/run/legion/tmp
+Environment=RELEASE_DISTRIBUTION=none
+# Change these: the VM's public name, and who may talk to Legion.
+Environment=LEGION_HOST=NAME.exe.xyz
+Environment=LEGION_OWNERS=OWNER-ADDRESS
+
+PrivateNetwork=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+TemporaryFileSystem=/run
+BindPaths=/run/legion
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,32 @@
+# /etc/systemd/system/legion-model.service
+#
+# Inside the box: gives Legion a local address for the model, and carries
+# what is sent there to the relay's socket. Legion shares this unit's private
+# network, which has no route to anywhere.
+
+[Unit]
+Description=Legion model address (inside the box)
+Requires=legion-relay.service
+After=legion-relay.service
+PartOf=legion.service
+
+[Service]
+User=legion
+Group=legion
+ExecStart=/usr/bin/socat TCP4-LISTEN:18000,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/run/legion-relay/model.sock
+Restart=always
+RestartSec=2
+
+PrivateNetwork=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_UNIX AF_INET
+TemporaryFileSystem=/run
+BindReadOnlyPaths=/run/legion-relay
+
+[Install]
+WantedBy=multi-user.target

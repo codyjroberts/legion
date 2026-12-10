@@ -1,0 +1,37 @@
+# /etc/systemd/system/legion-relay.service
+#
+# Outside the box, with the network: passes model requests, and nothing else,
+# from a Unix socket to exe.dev's keyless gateway. It is Legion.Relay, run
+# from the same release.
+
+[Unit]
+Description=Legion model relay (outside the box)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=legion-relay
+Group=legion
+ExecStart=/opt/legion/release/bin/legion eval "Legion.Relay.run()"
+Restart=always
+RestartSec=2
+RuntimeDirectory=legion-relay
+RuntimeDirectoryMode=0750
+UMask=0007
+
+Environment=HOME=/run/legion-relay
+Environment=LEGION_HOME=/run/legion-relay/home
+Environment=RELEASE_TMP=/run/legion-relay/tmp
+Environment=LEGION_RELAY_SOCKET=/run/legion-relay/model.sock
+Environment=LEGION_RELAY_TO=https://llm.int.exe.xyz
+
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

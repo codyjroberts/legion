@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=https://devenv.sh/devenv.schema.json
+inputs:
+  nixpkgs-stable:
+    url: github:NixOS/nixpkgs/nixos-26.11
+  nixpkgs:
+    url: github:cachix/devenv-nixpkgs/rolling

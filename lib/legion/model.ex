@@ -1,0 +1,95 @@
+defmodule Legion.Model do
+  @moduledoc """
+  Which model Legion thinks with, and how it is reached. The choice is a
+  ReqLLM model spec, such as `"anthropic:claude-opus-5-5"` or
+  `"openai:gpt-6.2-sol"`, with any ReqLLM options to send along. It can be
+  changed while Legion runs and takes effect at the next call to the model.
+
+  The environment decides which providers Legion can reach and how; see
+  `config/runtime.exs`. Legion boots with `LEGION_MODEL` if that is set, and
+  otherwise chooses a model from what it can reach. A choice made while it
+  runs is kept in Legion's state and outlives restarts, `/clear` and `/reset`.
+  """
+
+  alias Legion.Mind
+
+  # What each provider needs to work well with a long conversation that Legion
+  # resends in full: Anthropic caches it, and OpenAI is told not to keep a
+  # copy, which a ChatGPT subscription insists on.
+  @provider_options %{
+    "anthropic" => [provider_options: [anthropic_prompt_cache: true, anthropic_cache_messages: true]],
+    "openai" => [provider_options: [store: false]]
+  }
+
+  @anthropic "anthropic:claude-opus-5-5"
+  @openai "gpt-6.2-sol"
+
+  @doc "The model in use, as `%{spec: spec, options: options}`."
+  def get, do: Mind.model() || %{spec: default(), options: []}
+
+  @doc "The model Legion starts with: `LEGION_MODEL`, or one chosen at boot from what can be reached."
+  def default do
+    with nil <- Application.get_env(:legion, :model) do
+      spec = choose(Application.get_env(:legion, :providers, %{}))
+      Application.put_env(:legion, :model, spec)
+      spec
+    end
+  end
+
+  @doc """
+  Chooses a model from the providers that can be reached: Claude Opus when
+  Anthropic can be, otherwise a model from the OpenAI-compatible endpoint. A
+  gateway, such as exe.dev's, is asked what it serves, so Legion works with
+  whatever is behind it.
+  """
+  def choose(%{"anthropic" => _reach}), do: @anthropic
+  def choose(%{"openai" => reach}), do: "openai:" <> pick(served(reach[:base_url]))
+  def choose(_none), do: @anthropic
+
+  @doc "The model to use from those a gateway serves: the usual one if it is there, otherwise the gateway's first."
+  def pick(ids), do: if(@openai in ids, do: @openai, else: List.first(ids, @openai))
+
+  # OpenAI itself lists every model it has, in no order, so only a gateway is asked.
+  defp served(nil), do: []
+
+  defp served(base_url) do
+    key = Application.get_env(:req_llm, :openai_api_key, "implicit")
+
+    case Req.get(base_url <> "/models", auth: {:bearer, key}, receive_timeout: 5_000, retry: false) do
+      {:ok, %{status: 200, body: %{"data" => models}}} -> for %{"id" => id} <- models, do: id
+      _unreachable -> []
+    end
+  end
+
+  @doc """
+  Switches to another model. `options` are ReqLLM options laid over the
+  provider's own, for example `base_url:` or `provider_options:`. Returns
+  `{:error, text}` for a spec ReqLLM does not know.
+  """
+  def set(spec, options \\ []) when is_binary(spec) and is_list(options) do
+    case ReqLLM.model(spec) do
+      {:ok, _model} -> Mind.put_model(%{spec: spec, options: options})
+      {:error, error} when is_exception(error) -> {:error, Exception.message(error)}
+      {:error, error} -> {:error, inspect(error)}
+    end
+  end
+
+  @doc "Goes back to the model Legion was started with."
+  def reset, do: Mind.put_model(nil)
+
+  @doc "The spec and the options for one call to the model."
+  def request do
+    %{spec: spec, options: options} = get()
+    provider = spec |> String.split(":", parts: 2) |> hd()
+    reach = Map.get(Application.get_env(:legion, :providers, %{}), provider, [])
+
+    {spec, @provider_options |> Map.get(provider, []) |> merge(reach) |> merge(options)}
+  end
+
+  defp merge(under, over) do
+    Keyword.merge(under, over, fn
+      :provider_options, a, b -> Keyword.merge(a, b)
+      _key, _a, b -> b
+    end)
+  end
+end
