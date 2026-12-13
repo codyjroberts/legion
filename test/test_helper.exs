@@ -7,6 +7,11 @@ defmodule FakeGateway do
 
   def init(opts), do: opts
 
+  def call(%{request_path: "/models.json"} = conn, _opts) do
+    body = Jason.encode!(%{models: FakeGateway.Catalog.models()})
+    conn |> put_resp_content_type("application/json") |> send_resp(200, body)
+  end
+
   def call(%{request_path: "/v1/models"} = conn, _opts) do
     models = [
       %{id: "openai/gpt-6.2-sol", owned_by: "chatgpt"},
@@ -14,8 +19,22 @@ defmodule FakeGateway do
       %{id: "fireworks/kimi", owned_by: "fireworks"}
     ]
 
-    body = Jason.encode!(%{data: models})
+    body =
+      Jason.encode!(%{data: models ++ [%{id: "whisper", owned_by: "openai"}, %{id: "gpt-9-new", owned_by: "chatgpt"}]})
+
     conn |> put_resp_content_type("application/json") |> send_resp(200, body)
+  end
+end
+
+defmodule FakeGateway.Catalog do
+  @moduledoc false
+  def models do
+    [
+      %{id: "openai/gpt-6.2-sol", native_id: "gpt-6.2-sol", apis: ["openai_responses"]},
+      %{id: "openai/gpt-9-new", native_id: "gpt-9-new", apis: ["openai_responses"]},
+      %{id: "fireworks/kimi", apis: ["openai_chat", "openai_responses", "anthropic_messages"]},
+      %{id: "whisper", apis: ["openai_transcriptions"]}
+    ]
   end
 end
 

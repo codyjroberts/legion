@@ -376,10 +376,28 @@ defmodule LegionTest do
       {:ok, {_ip, port}} = ThousandIsland.listener_info(gateway)
       Application.put_env(:legion, :providers, %{"openai" => [base_url: "http://127.0.0.1:#{port}/v1"]})
       # Each once, with who the gateway says serves it.
+      # Only those that can hold a conversation are offered.
       assert Model.available() == [
                %{spec: "openai:gpt-6.2-sol", from: "chatgpt"},
-               %{spec: "openai:fireworks/kimi", from: "fireworks"}
+               %{spec: "openai:fireworks/kimi", from: "fireworks"},
+               %{spec: "openai:gpt-9-new", from: "chatgpt"}
              ]
+
+      # A model newer than the library's catalog is spoken to the way the
+      # gateway says it must be, and not by a guess from its name.
+      surface = fn spec ->
+        :ok = Model.set(spec)
+        {model, _options} = Model.request()
+        model = if is_binary(model), do: elem(ReqLLM.model(model), 1), else: model
+        {:ok, surface, _module, _warnings} = ReqLLM.RequestPlan.openai_surface(model)
+        surface
+      end
+
+      assert surface.("openai:gpt-9-new") == :openai_responses
+      assert surface.("openai:fireworks/kimi") == :openai_chat_completions
+      Application.put_env(:legion, :providers, %{"openai" => [base_url: "http://127.0.0.1:1"]})
+      assert surface.("openai:gpt-9-new") == :openai_chat_completions
+      :ok = Model.reset()
 
       Application.put_env(:legion, :providers, %{"openai" => [base_url: "http://127.0.0.1:1"]})
       assert Model.available() == []
@@ -406,13 +424,13 @@ defmodule LegionTest do
 
       :ok =
         Legion.Model.set("openai:gpt-6.2-sol",
-          base_url: "https://gateway.example/v1",
+          base_url: "http://127.0.0.1:1/v1",
           provider_options: [reasoning_effort: :low]
         )
 
       {spec, reach} = Legion.Model.request()
       assert spec == "openai:gpt-6.2-sol"
-      assert reach[:base_url] == "https://gateway.example/v1"
+      assert reach[:base_url] == "http://127.0.0.1:1/v1"
       assert reach[:provider_options] == [store: false, reasoning_effort: :low]
 
       :ok = Mind.reset()

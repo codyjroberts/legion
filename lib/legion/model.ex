@@ -21,6 +21,9 @@ defmodule Legion.Model do
     "openai" => [provider_options: [store: false]]
   }
 
+  # The protocols a model can hold a conversation in, in order of preference.
+  @conversational ["openai_chat", "openai_responses"]
+
   @anthropic "anthropic:claude-opus-5-5"
   @openai "gpt-6.2-sol"
 
@@ -54,11 +57,16 @@ defmodule Legion.Model do
   """
   def available do
     reach = Application.get_env(:legion, :providers, %{})["openai"] || []
+    :persistent_term.erase({__MODULE__, reach[:base_url]})
+    speaks = catalog(reach[:base_url])
     models = listed(reach[:base_url])
     ids = MapSet.new(models, & &1["id"])
 
-    # A gateway may list a model twice, bare and under its maker's name.
-    for %{"id" => id} = model <- models, not (bare(id) != id and bare(id) in ids) do
+    # A gateway may list a model twice, bare and under its maker's name, and
+    # may list models that cannot hold a conversation, such as transcribers.
+    for %{"id" => id} = model <- models,
+        not (bare(id) != id and bare(id) in ids),
+        wire(Map.get(speaks, id, @conversational)) != nil do
       %{spec: "openai:" <> id, from: model["owned_by"]}
     end
   end
@@ -69,6 +77,40 @@ defmodule Legion.Model do
   def pick(ids), do: if(@openai in ids, do: @openai, else: List.first(ids, @openai))
 
   # OpenAI itself lists every model it has, in no order, so only a gateway is asked.
+  # Which of OpenAI's two protocols to speak to a model, given those it takes.
+  defp wire(apis), do: Enum.find(@conversational, &(&1 in apis))
+
+  # What a gateway says each of its models speaks, if it describes them at
+  # /models.json as exe.dev's does. Legion's model library knows this only for
+  # models in its own catalog, and guesses wrongly for newer ones.
+  defp catalog(nil), do: %{}
+
+  defp catalog(base_url) do
+    with nil <- :persistent_term.get({__MODULE__, base_url}, nil) do
+      url = base_url |> URI.merge("/models.json") |> URI.to_string()
+
+      case Req.get(url, receive_timeout: 5_000, retry: false) do
+        {:ok, %{status: 200, body: %{"models" => models}}} when is_list(models) ->
+          speaks =
+            for %{"id" => id} = model <- models,
+                name <- [id, model["native_id"]],
+                is_binary(name),
+                into: %{},
+                do: {name, model["apis"] || []}
+
+          :persistent_term.put({__MODULE__, base_url}, speaks)
+          speaks
+
+        {:ok, _no_catalog} ->
+          :persistent_term.put({__MODULE__, base_url}, %{})
+          %{}
+
+        {:error, _unreachable} ->
+          %{}
+      end
+    end
+  end
+
   defp served(base_url), do: for(%{"id" => id} <- listed(base_url), do: id)
 
   defp listed(nil), do: []
@@ -104,8 +146,23 @@ defmodule Legion.Model do
     provider = spec |> String.split(":", parts: 2) |> hd()
     reach = Map.get(Application.get_env(:legion, :providers, %{}), provider, [])
 
-    {spec, @provider_options |> Map.get(provider, []) |> merge(reach) |> merge(options)}
+    options = @provider_options |> Map.get(provider, []) |> merge(reach) |> merge(options)
+    {speaking(provider, spec, options[:base_url]), options}
   end
+
+  # The spec, or for a model behind a gateway that says what it speaks, the
+  # model with that written on it, so that the right endpoint is called.
+  defp speaking("openai", "openai:" <> id = spec, base_url) do
+    with apis when is_list(apis) <- catalog(base_url)[id],
+         protocol when is_binary(protocol) <- wire(apis),
+         {:ok, model} <- ReqLLM.model(spec) do
+      %{model | extra: Map.put(model.extra || %{}, :wire, %{protocol: protocol})}
+    else
+      _unknown -> spec
+    end
+  end
+
+  defp speaking(_provider, spec, _base_url), do: spec
 
   defp merge(under, over) do
     Keyword.merge(under, over, fn
