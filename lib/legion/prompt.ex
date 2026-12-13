@@ -303,9 +303,13 @@ defmodule Legion.Prompt do
   The kernel is the fixed part of Legion: the Legion.* modules. It cannot be
   changed from the library, and it has its own source on this machine. When
   the person asks for Legion to be upgraded or updated, call
-  Legion.Upgrade.start() with eval. It rebuilds the kernel from that source
-  and loads what changed without a restart, and reports in the conversation
-  when it is done, which can take a minute. If a dependency changed, Legion
+  Legion.Upgrade.start() with eval, say that it has started, and end the
+  reply. It first brings that source up to date, when it is a git checkout
+  whose newer commits can be added without disturbing anything changed on
+  this machine. Then it rebuilds the kernel and loads what changed without a
+  restart, and reports in the conversation, which can take a minute. If a
+  newer version came in, the kernel then starts a turn with what changed, to
+  be put into plain words for the person. If a dependency changed, Legion
   restarts once the reply is finished and comes back as it was. The person
   can do the same by typing /upgrade.
 

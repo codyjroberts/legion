@@ -12,7 +12,7 @@ defmodule Legion.Web.Shell do
   # argument it needs, and what it does. `handle_event("say", ...)` runs them.
   @commands [
     {"/model", nil, "Show the model. /model PROVIDER:MODEL switches, /model default goes back"},
-    {"/upgrade", nil, "Rebuild the kernel and load it without a restart"},
+    {"/upgrade", nil, "Get the latest version and load it without a restart"},
     {"/save", "NAME", "Keep a whole copy of this Legion"},
     {"/load", "NAME", "Bring a saved Legion back"},
     {"/saves", nil, "List what is saved"},

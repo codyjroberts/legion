@@ -106,7 +106,7 @@ with the arrow keys, and press Tab or Enter to write it out.
 | Command | What it does |
 | --- | --- |
 | `/model` | Shows which model Legion is thinking with. `/model openai:gpt-6.2-sol` switches to another, and `/model default` goes back. |
-| `/upgrade` | Rebuilds Legion's kernel from the source on its machine and loads it without a restart. If a dependency changed, Legion restarts itself once it has finished replying. |
+| `/upgrade` | Brings Legion up to the latest version. It fetches newer source from where it was cloned, rebuilds the kernel and loads it without a restart, then tells you what is new. It says so if you are already on the latest, and it leaves source you have changed yourself alone. If a dependency changed, Legion restarts itself once it has finished replying. |
 | `/save NAME` | Keeps a whole copy of this Legion: what it built, its data and the conversation. |
 | `/load NAME` | Brings a saved Legion back. The one it replaces is kept as `previous`. `/saves` lists them. |
 | `/clear` | Forgets the conversation and keeps everything built. |
@@ -125,8 +125,7 @@ Legions that share a secret and a Tailscale network find each other and join
 into one cluster, so that what one builds can call and hear what another has
 built. [DEPLOY.md](DEPLOY.md) says how to set that up.
 
-To bring a deployed Legion up to date, update the source in `~/legion` on the
-VM and type `/upgrade`.
+To bring a deployed Legion up to date, type `/upgrade`.
 
 ## Who can do what
 

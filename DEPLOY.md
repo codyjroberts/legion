@@ -332,9 +332,12 @@ never let the distribution ports be reached from the public internet.
 
 ## Updating
 
-Copy the new source over, then type `/upgrade` in the composer, or ask Legion
-to upgrade itself. It rebuilds the release and loads what changed, and reports
-in the conversation. The same thing by hand:
+Type `/upgrade` in the message box, or ask Legion to upgrade itself. It
+fetches newer source into `~/legion`, by fast-forward only, rebuilds the
+release, loads what changed, and reports in the conversation. If a newer
+version came in, Legion then says what is new. Source that has commits or
+edits of its own in the way is left untouched and built as it stands, and the
+report says so: bring it up to date by hand with `git pull`. The same thing by hand:
 
 ```bash
 cd ~/legion

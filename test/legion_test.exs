@@ -275,6 +275,73 @@ defmodule LegionTest do
       assert texts(Mind.snapshot(), :legion) == ["Noted."]
     end
 
+    test "an upgrade brings in a newer version by fast-forward only, and never touches local work" do
+      root = Path.join(System.tmp_dir!(), "legion-upgrade-#{System.unique_integer([:positive])}")
+      on_exit(fn -> File.rm_rf!(root) end)
+      [origin, clone, plain] = for name <- ~w(origin clone plain), do: Path.join(root, name)
+      File.mkdir_p!(plain)
+
+      git = fn dir, args ->
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "init.defaultBranch=main"]
+        {_out, 0} = System.cmd("git", identity ++ args, cd: dir, stderr_to_stdout: true)
+      end
+
+      commit = fn dir, file ->
+        File.write!(Path.join(dir, file), file)
+        git.(dir, ["add", "."])
+        git.(dir, ["commit", "-q", "-m", "Add #{file}"])
+      end
+
+      File.mkdir_p!(origin)
+      git.(origin, ["init", "-q"])
+      commit.(origin, "one")
+      git.(root, ["clone", "-q", origin, clone])
+
+      # Already the latest, or nowhere to get a newer one from.
+      assert Legion.Upgrade.fetch(clone) == {:ok, nil}
+      assert Legion.Upgrade.fetch(plain) == {:ok, nil}
+      assert Legion.Upgrade.fetch(origin) == {:ok, nil}
+
+      # A newer version comes in, beside local edits that are not in its way,
+      # with what changed for the model to put into words.
+      commit.(origin, "two")
+      commit.(origin, "three")
+      File.write!(Path.join(clone, "scratch"), "mine")
+      assert {:ok, %{from: from, to: to, news: news}} = Legion.Upgrade.fetch(clone)
+      assert from != to
+      assert news =~ "Add two"
+      assert news =~ "Add three"
+      assert news =~ "2 files changed"
+      assert File.exists?(Path.join(clone, "three"))
+      assert File.read!(Path.join(clone, "scratch")) == "mine"
+
+      # Source that has gone its own way is left exactly as it is.
+      commit.(clone, "local")
+      commit.(origin, "four")
+      assert {:error, why} = Legion.Upgrade.fetch(clone)
+      assert why =~ "changes of its own"
+      refute File.exists?(Path.join(clone, "four"))
+      assert File.exists?(Path.join(clone, "local"))
+
+      # A remote that cannot be reached is said, not guessed at.
+      File.rm_rf!(origin)
+      assert {:error, "the remote could not be reached" <> _} = Legion.Upgrade.fetch(clone)
+    end
+
+    test "the kernel can start a turn to tell the person something they asked for, unless busy or switched off" do
+      FakeAnthropic.script([[text: "You can now ask which models you have."]])
+      :ok = Mind.brief("Upgraded.", "From the kernel: Add Legion.Model.available")
+      assert_receive {:legion, :idle}, 5_000
+
+      [request] = FakeAnthropic.requests()
+      assert Jason.encode!(request["messages"]) =~ "Add Legion.Model.available"
+      assert [%{role: :event, text: "Upgraded."}, %{role: :legion, text: "You can now" <> _}] = Mind.snapshot().entries
+
+      :ok = Mind.set_model_access(false)
+      assert Mind.brief("Upgraded.", "news") == {:error, :off}
+      :ok = Mind.set_model_access(true)
+    end
+
     test "Legion rebuilds and loads its own kernel, and says so in the conversation" do
       :ok = Legion.Upgrade.start()
       assert_receive {:legion, {:entry, %{role: :step, text: "upgrade kernel", status: :running}}}, 5_000

@@ -61,6 +61,14 @@ defmodule Legion.Mind do
   """
   def wake(source, text), do: GenServer.cast(__MODULE__, {:wake, to_string(source), to_string(text)})
 
+  @doc """
+  Starts a turn with a message from the kernel, for something the person asked
+  for and is waiting to hear about. `shown` is what the conversation shows.
+  Returns `{:error, :busy}` during a turn and `{:error, :off}` when the model
+  is switched off, having done nothing.
+  """
+  def brief(shown, text), do: GenServer.call(__MODULE__, {:brief, shown, text})
+
   @doc "How many turns a day Legion may start by itself. Nil means the configured default, 0 none."
   def wake_allowance, do: GenServer.call(__MODULE__, :wake_allowance)
 
@@ -117,6 +125,10 @@ defmodule Legion.Mind do
 
   def handle_call({:say, text, images}, _from, state),
     do: {:reply, :ok, begin(state, :user, shown(text, images), text, images)}
+
+  def handle_call({:brief, _shown, _text}, _from, %{model_access: false} = state), do: {:reply, {:error, :off}, state}
+  def handle_call({:brief, _shown, _text}, _from, %{task: %Task{}} = state), do: {:reply, {:error, :busy}, state}
+  def handle_call({:brief, shown, text}, _from, state), do: {:reply, :ok, begin(state, :event, shown, text)}
 
   def handle_call(:wake_allowance, _from, state), do: {:reply, allowance(state), state}
 
