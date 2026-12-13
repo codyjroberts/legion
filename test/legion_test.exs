@@ -375,7 +375,11 @@ defmodule LegionTest do
       {:ok, gateway} = Bandit.start_link(plug: FakeGateway, port: 0, ip: {127, 0, 0, 1})
       {:ok, {_ip, port}} = ThousandIsland.listener_info(gateway)
       Application.put_env(:legion, :providers, %{"openai" => [base_url: "http://127.0.0.1:#{port}/v1"]})
-      assert Model.available() == ["openai:gpt-6.2-sol", "openai:fireworks/kimi"]
+      # Each once, with who the gateway says serves it.
+      assert Model.available() == [
+               %{spec: "openai:gpt-6.2-sol", from: "chatgpt"},
+               %{spec: "openai:fireworks/kimi", from: "fireworks"}
+             ]
 
       Application.put_env(:legion, :providers, %{"openai" => [base_url: "http://127.0.0.1:1"]})
       assert Model.available() == []

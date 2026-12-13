@@ -47,25 +47,37 @@ defmodule Legion.Model do
   def choose(_none), do: @anthropic
 
   @doc """
-  The models Legion can be switched to, as specs for `set/2`: whatever the
-  gateway it reaches lists. Empty when there is no gateway to ask.
+  The models Legion can be switched to: whatever the gateway it reaches
+  lists, each as `%{spec: spec, from: owner}`. `spec` is what `set/2` takes,
+  and `from` is who the gateway says serves it, such as `"chatgpt"` for a
+  ChatGPT subscription. Empty when there is no gateway to ask.
   """
   def available do
     reach = Application.get_env(:legion, :providers, %{})["openai"] || []
-    for id <- served(reach[:base_url]), do: "openai:" <> id
+    models = listed(reach[:base_url])
+    ids = MapSet.new(models, & &1["id"])
+
+    # A gateway may list a model twice, bare and under its maker's name.
+    for %{"id" => id} = model <- models, not (bare(id) != id and bare(id) in ids) do
+      %{spec: "openai:" <> id, from: model["owned_by"]}
+    end
   end
+
+  defp bare(id), do: id |> String.split("/") |> List.last()
 
   @doc "The model to use from those a gateway serves: the usual one if it is there, otherwise the gateway's first."
   def pick(ids), do: if(@openai in ids, do: @openai, else: List.first(ids, @openai))
 
   # OpenAI itself lists every model it has, in no order, so only a gateway is asked.
-  defp served(nil), do: []
+  defp served(base_url), do: for(%{"id" => id} <- listed(base_url), do: id)
 
-  defp served(base_url) do
+  defp listed(nil), do: []
+
+  defp listed(base_url) do
     key = Application.get_env(:req_llm, :openai_api_key, "implicit")
 
     case Req.get(base_url <> "/models", auth: {:bearer, key}, receive_timeout: 5_000, retry: false) do
-      {:ok, %{status: 200, body: %{"data" => models}}} -> for %{"id" => id} <- models, do: id
+      {:ok, %{status: 200, body: %{"data" => models}}} when is_list(models) -> Enum.filter(models, &is_map/1)
       _unreachable -> []
     end
   end

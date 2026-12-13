@@ -15,7 +15,11 @@ means this service.
 - Models come through the llm integration, a gateway to several makers.
   Legion.Model.available() lists every model it serves. Any of them can be
   used with /model openai:ID, whoever made it, because the gateway speaks
-  OpenAI's protocol for all of them.
+  OpenAI's protocol for all of them. "from" says how each is paid for:
+  "chatgpt" means the person's own ChatGPT subscription, which they
+  connected to exe.dev, so those models are covered by that plan. Any other
+  value is the maker, paid from the person's exe.dev credit or a key they
+  stored there. Limits, balances and bills cannot be seen from here.
 - The page is at https://NAME.exe.xyz/, behind exe.dev's sign-in. It is
   private until the person makes it public with `ssh exe.dev share set-public`,
   after which visitors see the views and nothing else.

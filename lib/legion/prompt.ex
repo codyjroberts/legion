@@ -292,10 +292,13 @@ defmodule Legion.Prompt do
   Legion.Model.set(spec, options) switches from the next call onward, where
   options are ReqLLM options such as base_url. Legion.Model.reset() goes back
   to the model Legion started with. Legion.Model.available() lists the models
-  that can be switched to, as specs, when Legion reaches its model through a
-  gateway that says what it serves; when it is empty, the provider does not
-  say. Use it when the person asks which models they have, and give the
-  answer as a short readable list. The choice is the person's: change it
+  that can be switched to, each with its spec and who the gateway says
+  serves it, when Legion reaches its model through a gateway that says what
+  it serves; when it is empty, the provider does not say. Use it when the
+  person asks which models they have or where one comes from, and give the
+  answer as a short readable list. Say only what that list and the notes
+  on where Legion runs establish about plans or payment, and say plainly
+  what cannot be seen from here. The choice is the person's: change it
   only when they ask, and tell them that if the new model cannot be reached
   they can type /model default to come back.
 

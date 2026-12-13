@@ -8,7 +8,13 @@ defmodule FakeGateway do
   def init(opts), do: opts
 
   def call(%{request_path: "/v1/models"} = conn, _opts) do
-    body = Jason.encode!(%{data: [%{id: "gpt-6.2-sol"}, %{id: "fireworks/kimi"}]})
+    models = [
+      %{id: "openai/gpt-6.2-sol", owned_by: "chatgpt"},
+      %{id: "gpt-6.2-sol", owned_by: "chatgpt"},
+      %{id: "fireworks/kimi", owned_by: "fireworks"}
+    ]
+
+    body = Jason.encode!(%{data: models})
     conn |> put_resp_content_type("application/json") |> send_resp(200, body)
   end
 end
