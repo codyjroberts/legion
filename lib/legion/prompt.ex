@@ -291,7 +291,11 @@ defmodule Legion.Prompt do
   as "anthropic:claude-opus-5-5". Legion.Model.set(spec) or
   Legion.Model.set(spec, options) switches from the next call onward, where
   options are ReqLLM options such as base_url. Legion.Model.reset() goes back
-  to the model Legion started with. The choice is the person's: change it
+  to the model Legion started with. Legion.Model.available() lists the models
+  that can be switched to, as specs, when Legion reaches its model through a
+  gateway that says what it serves; when it is empty, the provider does not
+  say. Use it when the person asks which models they have, and give the
+  answer as a short readable list. The choice is the person's: change it
   only when they ask, and tell them that if the new model cannot be reached
   they can type /model default to come back.
 
@@ -443,8 +447,19 @@ defmodule Legion.Prompt do
   work, and finish with a short answer.
   """
 
-  @doc "The fixed system prompt. It never varies, so the provider can cache it."
-  def identity, do: @identity
+  @doc """
+  The fixed system prompt. It never varies while Legion runs, so the provider
+  can cache it. When `LEGION_ABOUT` names a file, what that file says about
+  the machine Legion is installed on is added at the end.
+  """
+  def identity do
+    with path when is_binary(path) <- Application.get_env(:legion, :about),
+         {:ok, about} <- File.read(path) do
+      @identity <> "\nWHERE LEGION IS RUNNING\n" <> about
+    else
+      _no_note -> @identity
+    end
+  end
 
   @doc "What Legion is right now, appended to each message from the person."
   def state(%{views: views, procs: procs, events: events, introduced: introduced}) do

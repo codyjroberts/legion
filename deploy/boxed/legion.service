@@ -28,6 +28,7 @@ Environment=HOME=/var/lib/legion
 Environment=LEGION_HOME=/var/lib/legion
 Environment=LEGION_WEB_SOCKET=/run/legion/web.sock
 Environment=OPENAI_BASE_URL=http://127.0.0.1:18000/v1
+Environment=LEGION_ABOUT=/opt/legion/about.md
 Environment=RELEASE_TMP=/run/legion/tmp
 Environment=RELEASE_DISTRIBUTION=none
 # Change these: the VM's public name, and who may talk to Legion.

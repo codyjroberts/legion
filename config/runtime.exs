@@ -74,6 +74,9 @@ config :legion,
   wake_delay: if(test?, do: 10, else: 5_000),
   # Other Legions to join, as node names such as legion@other.example. Any on
   # the same Tailscale network are found without being named: see Legion.Peers.
+  # A file saying what the model should know about the machine Legion is
+  # installed on, such as deploy/exe.md. It is added to the fixed prompt.
+  about: env.("LEGION_ABOUT", nil),
   peers:
     env.("LEGION_PEERS", "") |> String.split(",", trim: true) |> Enum.map(&(&1 |> String.trim() |> String.to_atom())),
   tailnet: not test?,

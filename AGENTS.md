@@ -26,7 +26,7 @@ The kernel is small and fixed: one module per file under `lib/`. Everything a ru
 - `Legion.Mind` — the one stateful GenServer: the conversation, what is waiting to be said, the views on the page and the supervised processes. It checkpoints to `state.etf` in the home.
 - `Legion.Turn` — one answer to one message: stream from the model, run its tool calls, repeat until it replies with text alone.
 - `Legion.Tools` — the tools the model has.
-- `Legion.Prompt` — the fixed system prompt, and the `<legion_state>` block added to each message.
+- `Legion.Prompt` — the fixed system prompt, and the `<legion_state>` block added to each message. When `LEGION_ABOUT` names a file, such as `deploy/exe.md`, the prompt ends with what it says about the machine Legion is installed on.
 - `Legion.Model` — which model is in use, and how one is chosen when none is named.
 - `Legion.Library` — the modules Legion has written: compiled into the VM and saved as source in the home.
 - `Legion.Checks`, `Legion.Notes`, `Legion.History`, `Legion.Saves`, `Legion.Crashes` — the checks generated modules export, the notes kept between conversations, the git history of the home, named copies of the home, and crash reports from generated code.

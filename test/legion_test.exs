@@ -301,6 +301,20 @@ defmodule LegionTest do
       assert Model.choose(%{"openai" => []}) == "openai:gpt-6.2-sol"
       assert Model.choose(%{"openai" => [base_url: "http://127.0.0.1:1"]}) == "openai:gpt-6.2-sol"
 
+      # What can be switched to is whatever the gateway lists, as specs.
+      providers = Application.get_env(:legion, :providers)
+      on_exit(fn -> Application.put_env(:legion, :providers, providers) end)
+
+      {:ok, gateway} = Bandit.start_link(plug: FakeGateway, port: 0, ip: {127, 0, 0, 1})
+      {:ok, {_ip, port}} = ThousandIsland.listener_info(gateway)
+      Application.put_env(:legion, :providers, %{"openai" => [base_url: "http://127.0.0.1:#{port}/v1"]})
+      assert Model.available() == ["openai:gpt-6.2-sol", "openai:fireworks/kimi"]
+
+      Application.put_env(:legion, :providers, %{"openai" => [base_url: "http://127.0.0.1:1"]})
+      assert Model.available() == []
+      Application.put_env(:legion, :providers, %{"anthropic" => []})
+      assert Model.available() == []
+
       # From what a gateway serves: the usual model, or else its first.
       assert Model.pick(["fireworks/kimi", "gpt-6.2-sol"]) == "gpt-6.2-sol"
       assert Model.pick(["fireworks/kimi", "fireworks/glm"]) == "fireworks/kimi"
@@ -919,6 +933,33 @@ defmodule LegionTest do
       say("who else is there?")
       [request] = FakeAnthropic.requests()
       assert Jason.encode!(request["messages"]) =~ "Other Legions joined: none."
+    end
+  end
+
+  describe "where Legion runs" do
+    test "a note about the host, when the installer left one, is part of the fixed prompt" do
+      plain = Legion.Prompt.identity()
+      refute plain =~ "WHERE LEGION IS RUNNING"
+
+      path = Path.join(Legion.home(), "host.md")
+      File.write!(path, "This Legion runs on a test bench.\n")
+      Application.put_env(:legion, :about, path)
+      on_exit(fn -> Application.delete_env(:legion, :about) end)
+
+      assert Legion.Prompt.identity() == plain <> "\nWHERE LEGION IS RUNNING\nThis Legion runs on a test bench.\n"
+
+      FakeAnthropic.script([[text: "On a bench."]])
+      say("where are you?")
+      [request] = FakeAnthropic.requests()
+      assert Jason.encode!(request["system"]) =~ "runs on a test bench"
+
+      # A note that has gone missing changes nothing.
+      File.rm!(path)
+      assert Legion.Prompt.identity() == plain
+    end
+
+    test "the note shipped for exe.dev is short enough to send every time" do
+      assert byte_size(File.read!("deploy/exe.md")) < 3_000
     end
   end
 

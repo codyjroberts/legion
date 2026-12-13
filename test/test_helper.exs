@@ -1,6 +1,18 @@
 # The kernel starts with the application, pointed by config/runtime.exs at the
 # scripted stand-in for Anthropic below, so the suite needs no key or network.
 
+defmodule FakeGateway do
+  @moduledoc "A gateway that lists two models, as an OpenAI-compatible one does."
+  import Plug.Conn
+
+  def init(opts), do: opts
+
+  def call(%{request_path: "/v1/models"} = conn, _opts) do
+    body = Jason.encode!(%{data: [%{id: "gpt-6.2-sol"}, %{id: "fireworks/kimi"}]})
+    conn |> put_resp_content_type("application/json") |> send_resp(200, body)
+  end
+end
+
 defmodule FakeAnthropic do
   @moduledoc "Replays scripted Anthropic streaming responses and records each request."
   import Plug.Conn

@@ -26,6 +26,9 @@ Environment=LEGION_WEB_PORT=4000
 # The exe.dev proxy reaches the VM over the network, not over loopback.
 Environment=LEGION_BIND=0.0.0.0
 
+# Adjust: the note that tells Legion about this machine. See step 4 of DEPLOY.md.
+Environment=LEGION_ABOUT=/home/exedev/legion-about.md
+
 # Adjust: the VM's public name, and who may talk to Legion.
 Environment=LEGION_HOST=my-vm.exe.xyz
 Environment=LEGION_OWNERS=you@example.com

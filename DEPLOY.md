@@ -130,11 +130,21 @@ the copy.
 | `LEGION_BIND` | `0.0.0.0`. The proxy reaches the VM over the network, not over loopback. |
 | `LEGION_HOST` | The public host, `NAME.exe.xyz`. |
 | `LEGION_OWNERS` | The owner's address from step 1, exactly as given. |
+| `LEGION_ABOUT` | The path of the note you write below, such as `/home/USER/legion-about.md`. |
 | `OPENAI_BASE_URL` | As worked out in step 2. Leave it out if it does not apply. |
 | `ANTHROPIC_BASE_URL` | As worked out in step 2. Leave it out if it does not apply. |
 | `LEGION_MODEL` | Leave it out unless the owner named a model. If they did, set it as `openai:ID` for an id the gateway lists, or `anthropic:ID`. |
 
+Legion knows nothing about exe.dev unless it is told. `deploy/exe.md` is a
+short note for the model about the service. Copy it out of the checkout, to
+the path you gave `LEGION_ABOUT`, and add a few lines of your own at the end:
+the VM's name and public address, which integrations are attached and what
+each is for, and which of the three choices the owner made. Keep it under
+forty lines, and put nothing secret in it. Legion reads it with every
+request, so a later edit takes effect at once.
+
 ```bash
+cp ~/legion/deploy/exe.md ~/legion-about.md
 sudo systemctl daemon-reload && sudo systemctl enable --now legion
 ```
 
@@ -239,6 +249,13 @@ sudo cp ~/legion/deploy/boxed/*.service /etc/systemd/system/
 Edit two of the copies. In `legion.service`, set `LEGION_HOST` to
 `NAME.exe.xyz` and `LEGION_OWNERS` to the owner's address from step 1. In
 `legion-web.service`, change `8000` to the `default_port` from step 1.
+
+Leave Legion the note about where it runs, as in step 4, at
+`/opt/legion/about.md`, and say in it that this Legion is boxed in.
+
+```bash
+sudo cp ~/legion/deploy/exe.md /opt/legion/about.md    # then add your lines
+```
 
 ```bash
 sudo systemctl daemon-reload

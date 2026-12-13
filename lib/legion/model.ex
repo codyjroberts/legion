@@ -46,6 +46,15 @@ defmodule Legion.Model do
   def choose(%{"openai" => reach}), do: "openai:" <> pick(served(reach[:base_url]))
   def choose(_none), do: @anthropic
 
+  @doc """
+  The models Legion can be switched to, as specs for `set/2`: whatever the
+  gateway it reaches lists. Empty when there is no gateway to ask.
+  """
+  def available do
+    reach = Application.get_env(:legion, :providers, %{})["openai"] || []
+    for id <- served(reach[:base_url]), do: "openai:" <> id
+  end
+
   @doc "The model to use from those a gateway serves: the usual one if it is there, otherwise the gateway's first."
   def pick(ids), do: if(@openai in ids, do: @openai, else: List.first(ids, @openai))
 
